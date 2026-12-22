@@ -1,0 +1,40 @@
+name: Release web build
+
+# Push a tag like v1.0 to build the WebAssembly version and attach the itch.io-ready zip to a GitHub Release.
+on:
+  push:
+    tags: ["v*"]
+  workflow_dispatch:
+
+permissions:
+  contents: write
+
+jobs:
+  release:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+
+      - uses: actions/setup-python@v5
+        with:
+          python-version: "3.12"
+
+      - run: pip install pygbag
+
+      # web/main.py is the entry point pygbag expects; always build from the canonical script.
+      - name: Build WebAssembly bundle
+        run: |
+          cp winding_number_demo.py web/main.py
+          python -m pygbag --build web
+          cd web/build/web && zip -r ../../../winding-number-web.zip . -x '.*'
+
+      - uses: actions/upload-artifact@v4
+        with:
+          name: winding-number-web
+          path: winding-number-web.zip
+
+      - name: Attach zip to the GitHub Release
+        if: startsWith(github.ref, 'refs/tags/')
+        env:
+          GH_TOKEN: ${{ github.token }}
+        run: gh release create "$GITHUB_REF_NAME" winding-number-web.zip --generate-notes --title "$GITHUB_REF_NAME"
