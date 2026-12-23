@@ -10,6 +10,7 @@ Controls:
     D                      draw your own polygon: click = vertex, Enter = finish,
                            Backspace = remove last point, Esc = cancel
     Shift (while moving t) disable snapping to edges and vertices
+    Q                      switch method: angle summation / quadrant crossings
     L                      switch language (English / Nederlands)
     Esc                    quit
 
@@ -17,6 +18,10 @@ Math (coordinates are y-up internally, flipped only when drawing):
     v_i  = p_i - t
     dθ_i = atan2(cross(v_i, v_{i+1}), dot(v_i, v_{i+1}))     (each |dθ| < π)
     Σ dθ_i = 2π·w   →  w ≠ 0: t is inside, w = 0: t is outside.
+
+Quadrant method (same answer, integers only): the axes through t split the plane into quadrants
+0..3 (counter-clockwise). For each side, dq = (q2 - q1) mod 4 → 0, +1, -1, or ±2 (sign from the
+cross product). Σ dq = 4·w.
 """
 
 import asyncio
@@ -54,10 +59,23 @@ MOVER_COL = (255, 235, 110)
 STRINGS = {
     "en": {
         "title": "Winding number",
+        "method_angle": "Method: angle sum",
+        "method_quad": "Method: quadrant crossings",
+        "formula_q": "Δq = (q2-q1) mod 4, ±2 via cross",
+        "running_q": "Running sum ΣΔq",
+        "cross_tag": "(cross)",
+        "w_line_q": "w = ΣΔq/4 = {s}/4 = {w}",
+        "sum_nonzero_q": "ΣΔq = 4·w  →  ≠ 0: t is inside",
+        "sum_zero_q": "ΣΔq = 4·w  →  = 0: t is outside",
         "caption": "Winding number / angle summation",
         "poly_hex": "Convex hexagon",
         "poly_notch": "Non-convex polygon (deep notch)",
         "poly_custom": "Custom polygon",
+        "poly_tri": "Triangle",
+        "poly_L": "L-shape (reflex corner)",
+        "poly_star": "Star (10 vertices, concave)",
+        "poly_comb": "Comb (three teeth)",
+        "poly_pentagram": "Pentagram (self-intersecting)",
         "per_side": "Contribution per side",
         "running": "Running sum ΣΔθ",
         "anim": "Animation",
@@ -77,22 +95,40 @@ STRINGS = {
         "t_edge_label": "ON THE EDGE",
         "t_vertex_label": "ON A VERTEX",
         "on_vertex_tag": "(vertex)",
+        "edge_or_vertex": "ON THE EDGE OR ON A VERTEX",
+        "book_note1": "Note: the quadrant method cannot",
+        "book_note2": "reliably tell if t is on an edge or",
+        "book_note3": "vertex; here that comes from an",
+        "book_note4": "explicit distance check.",
         "vertex_note1": "t is on a vertex: the two sides",
         "vertex_note2": "meeting here have no defined",
         "vertex_note3": "angle and both count as 0.",
         "w_line": "winding number w = {w}",
         "sum_nonzero": "Σ = 2π·w  →  ≠ 0: t is inside",
         "sum_zero": "Σ = 2π·w  →  = 0: t is outside",
-        "hint": "Drag t · Space: pause · ←/→: step · Tab: polygon · D: draw · R: restart · L: NL",
+        "hint": "Space: pause · ←/→: step · Tab: polygon · D: draw · Q: method · R: restart · L: NL",
         "draw_hint": "DRAW MODE: click = vertex ({n}/{max}) · Enter: finish (min. 3) · "
                      "Backspace: undo · Esc: cancel",
     },
     "nl": {
         "title": "Winding number",
+        "method_angle": "Methode: hoeksom",
+        "method_quad": "Methode: kwadrantovergangen",
+        "formula_q": "Δq = (q2-q1) mod 4, ±2 via cross",
+        "running_q": "Lopende som ΣΔq",
+        "cross_tag": "(cross)",
+        "w_line_q": "w = ΣΔq/4 = {s}/4 = {w}",
+        "sum_nonzero_q": "ΣΔq = 4·w  →  ≠ 0: t ligt binnen",
+        "sum_zero_q": "ΣΔq = 4·w  →  = 0: t ligt buiten",
         "caption": "Winding number / hoeksommatie",
         "poly_hex": "Convexe zeshoek",
         "poly_notch": "Niet-convexe veelhoek (diepe inkeping)",
         "poly_custom": "Eigen veelhoek",
+        "poly_tri": "Driehoek",
+        "poly_L": "L-vorm (holle hoek)",
+        "poly_star": "Ster (10 hoekpunten, hol)",
+        "poly_comb": "Kam (drie tanden)",
+        "poly_pentagram": "Pentagram (zelfdoorsnijdend)",
         "per_side": "Bijdrage per zijde",
         "running": "Lopende som ΣΔθ",
         "anim": "Animatie",
@@ -112,13 +148,18 @@ STRINGS = {
         "t_edge_label": "OP DE RAND",
         "t_vertex_label": "OP EEN HOEKPUNT",
         "on_vertex_tag": "(hoekpunt)",
+        "edge_or_vertex": "OP DE RAND OF OP EEN HOEKPUNT",
+        "book_note1": "Let op: de kwadrantmethode kan niet",
+        "book_note2": "betrouwbaar zien of t op een rand of",
+        "book_note3": "hoekpunt ligt; dit komt hier uit een",
+        "book_note4": "expliciete afstandscontrole.",
         "vertex_note1": "t ligt op een hoekpunt: de twee",
         "vertex_note2": "zijden die hier samenkomen hebben",
         "vertex_note3": "geen hoek en tellen als 0.",
         "w_line": "winding number w = {w}",
         "sum_nonzero": "Σ = 2π·w  →  ≠ 0: t ligt binnen",
         "sum_zero": "Σ = 2π·w  →  = 0: t ligt buiten",
-        "hint": "Sleep t · Spatie: pauze · ←/→: stap · Tab: veelhoek · D: tekenen · R: herstart · L: EN",
+        "hint": "Spatie: pauze · ←/→: stap · Tab: veelhoek · D: tekenen · Q: methode · R: herstart · L: EN",
         "draw_hint": "TEKENMODUS: klik = punt ({n}/{max}) · Enter: klaar (min. 3) · "
                      "Backspace: terug · Esc: stop",
     },
@@ -136,7 +177,18 @@ HEXAGON = [(410 + 230 * math.cos(math.radians(60 * k + 20)),
             380 + 230 * math.sin(math.radians(60 * k + 20))) for k in range(6)]
 NOTCHED = [(120, 110), (290, 110), (410, 470), (530, 110),
            (700, 110), (700, 620), (420, 680), (120, 600)]
-POLYGONS = [("poly_hex", HEXAGON), ("poly_notch", NOTCHED), ("poly_custom", [])]
+TRIANGLE = [(150, 140), (670, 180), (380, 640)]
+L_SHAPE = [(150, 120), (670, 120), (670, 300), (350, 300), (350, 650), (150, 650)]
+STAR = [(410 + (300 if k % 2 == 0 else 130) * math.cos(math.radians(90 + 36 * k)),
+         380 + (300 if k % 2 == 0 else 130) * math.sin(math.radians(90 + 36 * k))) for k in range(10)]
+PENTAGRAM = [(410 + 300 * math.cos(math.radians(90 + 144 * k)),
+              380 + 300 * math.sin(math.radians(90 + 144 * k))) for k in range(5)]  # self-intersecting
+COMB = [(100, 120), (720, 120), (720, 640), (600, 640), (600, 260), (465, 260),
+        (465, 640), (355, 640), (355, 260), (220, 260), (220, 640), (100, 640)]
+POLYGONS = [("poly_hex", HEXAGON), ("poly_notch", NOTCHED), ("poly_tri", TRIANGLE), ("poly_L", L_SHAPE),
+            ("poly_star", STAR), ("poly_comb", COMB), ("poly_pentagram", PENTAGRAM),
+            ("poly_custom", [])]       # the custom polygon must stay last
+CUSTOM = len(POLYGONS) - 1
 
 
 # ----------------------------------------------------------------------- math
@@ -147,6 +199,43 @@ def signed_angle(v1, v2):
     cross = v1[0] * v2[1] - v1[1] * v2[0]
     dot = v1[0] * v2[0] + v1[1] * v2[1]
     return math.atan2(cross, dot)
+
+
+def cross2(a, b):
+    return a[0] * b[1] - a[1] * b[0]
+
+
+def quadrant(v):
+    """Quadrant 0..3 of v around t, counter-clockwise, following Weiler (Graphics Gems IV).
+
+    The axes belong to the left and lower quadrants: t is treated as lying just inside quadrant 2, so a
+    vertex on t is in quadrant 2 and every vector, also a zero or axis vector, is in exactly one quadrant.
+    """
+    dx, dy = v
+    if dy > 0:
+        return 0 if dx > 0 else 1
+    return 3 if dx > 0 else 2
+
+
+def quad_step(q1, q2, v1, v2):
+    """Signed quadrant steps from v1 (in q1) to v2 (in q2): 0, +1, -1, or ±2 (a jump over a diagonal).
+
+    A jump of two is resolved by which side of t the side passes: the sign of cross(v1, v2). If it passes
+    exactly through t (cross = 0), t is treated as lying infinitesimally down-left inside Q2, which breaks the
+    tie by the direction of the side (v2 - v1).
+    """
+    d = (q2 - q1) % 4
+    if d == 0:
+        return 0
+    if d == 1:
+        return 1
+    if d == 3:
+        return -1
+    c = cross2(v1, v2)
+    if c == 0:
+        dx, dy = v2[0] - v1[0], v2[1] - v1[1]
+        c = -dy if dy != 0 else dx
+    return 2 if c >= 0 else -2
 
 
 def dist_to_segment(t, a, b):
@@ -164,6 +253,7 @@ class Model:
         self.t = (430.0, 400.0)
         self.pos = 0.0          # 0..n: integer part = side, fraction = progress along that side
         self.playing = True
+        self.quad = False       # False: angle summation, True: quadrant crossings
         self.recompute()
 
     @property
@@ -188,6 +278,11 @@ class Model:
         self.total = sum(self.deltas)
         self.winding = round(self.total / TAU)
         self.inside = self.winding != 0 and not any(self.on_edge)
+        # quadrant method: quadrant of every vertex, and the signed steps per side
+        self.quads = [quadrant(self.vec(i)) for i in range(self.n)]
+        self.qdeltas = [quad_step(self.quads[i], self.quads[(i + 1) % self.n],
+                                  self.vec(i), self.vec((i + 1) % self.n)) for i in range(self.n)]
+        self.qtotal = sum(self.qdeltas)
 
     def vec(self, i):
         p = self.pts[i % self.n]
@@ -225,8 +320,8 @@ class Model:
     def set_custom(self, pts):
         """Adopt a drawn polygon; force counter-clockwise order via the shoelace formula."""
         area2 = sum(a[0] * b[1] - b[0] * a[1] for a, b in zip(pts, pts[1:] + pts[:1]))
-        POLYGONS[2] = ("poly_custom", list(pts) if area2 >= 0 else list(reversed(pts)))
-        self.poly_idx = 2
+        POLYGONS[CUSTOM] = ("poly_custom", list(pts) if area2 >= 0 else list(reversed(pts)))
+        self.poly_idx = CUSTOM
         self.recompute()
         self.restart()
 
@@ -279,6 +374,22 @@ class Model:
 
     def running_total(self):
         return sum(self.deltas[:self.cur]) + self.partial()
+
+    def mover_vec(self):
+        m = self.mover()
+        return (m[0] - self.t[0], m[1] - self.t[1])
+
+    def mover_quadrant(self):
+        return quadrant(self.mover_vec())
+
+    def qpartial(self):
+        """Quadrant steps already taken on the current side."""
+        if self.done:
+            return 0
+        return quad_step(self.quads[self.cur], self.mover_quadrant(), self.vec(self.cur), self.mover_vec())
+
+    def qrunning(self):
+        return sum(self.qdeltas[:self.cur]) + self.qpartial()
 
 
 # -------------------------------------------------------------------- drawing
@@ -353,7 +464,7 @@ def draw_scene(screen, overlay, fonts, m, draft=None):
     pygame.draw.rect(screen, (22, 25, 35), (0, 0, CANVAS_W, H))
     if draft is not None:
         draw_draft(screen, small, draft)
-        draw_panel(screen, fonts, m, m.running_total())
+        draw_panel(screen, fonts, m)
         return
 
     # polygon
@@ -375,7 +486,7 @@ def draw_scene(screen, overlay, fonts, m, draft=None):
         # vertex label, pushed away from the centroid
         lx, ly = p[0] - cx, p[1] - cy
         ll = math.hypot(lx, ly) or 1
-        lab = small.render(f"p{i}", True, DIM)
+        lab = small.render(f"p{i}" + (f" q{m.quads[i]}" if m.quad else ""), True, DIM)
         screen.blit(lab, (p[0] + lx / ll * 16 - lab.get_width() / 2, p[1] + ly / ll * 16 - lab.get_height() / 2))
 
     cur, done = m.cur, m.done
@@ -384,7 +495,7 @@ def draw_scene(screen, overlay, fonts, m, draft=None):
 
     # finished angle sectors (faint) + current sector (bright)
     overlay.fill((0, 0, 0, 0))
-    for i in range(cur):
+    for i in (() if m.quad else range(cur)):
         d = m.deltas[i]
         if abs(d) < 1e-6:
             continue
@@ -392,11 +503,23 @@ def draw_scene(screen, overlay, fonts, m, draft=None):
         col = POS_COL if d > 0 else NEG_COL
         pygame.draw.polygon(overlay, (*col, 38), [ts] + arc_pts(t, 70, a0, d))
     part = m.partial()
-    if not done and abs(part) > 1e-6:
+    if not m.quad and not done and abs(part) > 1e-6:
         a0 = math.atan2(m.vec(cur)[1], m.vec(cur)[0])
         col = POS_COL if part > 0 else NEG_COL
         pygame.draw.polygon(overlay, (*col, 150), [ts] + arc_pts(t, 70, a0, part))
+    if m.quad:
+        if not done:  # tint the quadrant the moving point is in
+            qm = m.mover_quadrant()
+            x, y = ts
+            rects = {0: (x, 0, CANVAS_W - x, y), 1: (0, 0, x, y), 2: (0, y, x, H - y), 3: (x, y, CANVAS_W - x, H - y)}
+            pygame.draw.rect(overlay, (*MOVER_COL, 34), rects[qm])
     screen.blit(overlay, (0, 0))
+    if m.quad:
+        dashed(screen, (120, 130, 165), (0, ts[1]), (CANVAS_W, ts[1]))
+        dashed(screen, (120, 130, 165), (ts[0], 0), (ts[0], H))
+        for k, (ox, oy) in enumerate([(80, -95), (-80, -95), (-80, 125), (80, 125)]):
+            lab = small.render(f"Q{k}", True, (150, 158, 190))
+            screen.blit(lab, (ts[0] + ox - lab.get_width() / 2, ts[1] + oy - lab.get_height() / 2))
 
     # rays from t: visited vertices (dotted), previous vertex, moving point
     last_visited = n - 1 if done else cur
@@ -413,9 +536,14 @@ def draw_scene(screen, overlay, fonts, m, draft=None):
     total = m.running_total()
     R = 42
     pygame.draw.circle(screen, (60, 66, 88), ts, R, 1)
-    a_start = math.atan2(m.vec(0)[1], m.vec(0)[0])
+    a_start = (m.quads[0] + 0.5) * math.pi / 2 if m.quad else math.atan2(m.vec(0)[1], m.vec(0)[0])
     shown = max(-TAU, min(TAU, total))
-    if any(m.on_edge):
+    if m.quad:
+        sweep = max(-TAU, min(TAU, m.qrunning() * math.pi / 2))
+        if abs(sweep) > 1e-4:
+            col = IN_COL if abs(abs(sweep) - TAU) < 1e-3 else POS_COL if sweep > 0 else NEG_COL
+            pygame.draw.lines(screen, col, False, arc_pts(t, R, a_start, sweep), 6)
+    elif any(m.on_edge):
         # t is on a side: that side's half turn is undefined and counts as 0. Draw each side at its
         # true angle (like the sectors) so the ring lines up, with the skipped half turn dotted.
         for i in range(cur):
@@ -450,18 +578,21 @@ def draw_scene(screen, overlay, fonts, m, draft=None):
     pygame.draw.circle(screen, tcol, ts, 9)
     pygame.draw.circle(screen, (255, 255, 255), ts, 9, 2)
     screen.blit(small.render("t", True, TEXT), (ts[0] + 12, ts[1] - 24))
-    lab = small.render(f"ΣΔθ = {fmt_total(total)}", True, TEXT)
+    sum_txt = f"ΣΔq = {m.qrunning()} ({m.qrunning() * 90}°)" if m.quad else f"ΣΔθ = {fmt_total(total)}"
+    lab = small.render(sum_txt, True, TEXT)
     screen.blit(lab, (ts[0] - lab.get_width() / 2, ts[1] + R + 8))
     if on_edge and done:
-        lab = small.render(tr("t_vertex_label" if m.on_vertex else "t_edge_label"), True, EDGE_COL)
+        lab = small.render(tr("edge_or_vertex" if m.quad else "t_vertex_label" if m.on_vertex else "t_edge_label"),
+                           True, EDGE_COL)
         screen.blit(lab, (ts[0] - lab.get_width() / 2, ts[1] + R + 28))
 
     screen.blit(small.render(tr("hint"), True, DIM), (12, H - 24))
-    draw_panel(screen, fonts, m, total)
+    draw_panel(screen, fonts, m)
 
 
-def draw_panel(screen, fonts, m, total):
+def draw_panel(screen, fonts, m):
     small, mid, big = fonts
+    total = m.running_total()
     x0 = CANVAS_W
     pygame.draw.rect(screen, PANEL_BG, (x0, 0, PANEL_W, H))
     pygame.draw.line(screen, (50, 55, 75), (x0, 0), (x0, H), 1)
@@ -474,22 +605,37 @@ def draw_panel(screen, fonts, m, total):
 
     put(tr("title"), big, TEXT, 30)
     put(tr(POLYGONS[m.poly_idx][0]), small, DIM, 24)
-    put("Δθ = atan2(cross(v1,v2), dot(v1,v2))", small, DIM, 30)
+    put(tr("method_quad" if m.quad else "method_angle"), small, MOVER_COL, 22)
+    put(tr("formula_q") if m.quad else "Δθ = atan2(cross(v1,v2), dot(v1,v2))", small, DIM, 30)
 
     put(tr("per_side"), mid, TEXT, 26)
     for i in range(m.n):
         j = (i + 1) % m.n
         label = f"p{i}→p{j}"
         if i < m.cur or m.done:
-            d = m.deltas[i]
-            col = POS_COL if d > 0.0005 else NEG_COL if d < -0.0005 else DIM
-            txt = f"{fmt_deg(d):>8}  {fmt_rad(d):>7} rad"
+            if m.quad:
+                dq = m.qdeltas[i]
+                col = POS_COL if dq > 0 else NEG_COL if dq < 0 else DIM
+                txt = f"q{m.quads[i]}→q{m.quads[j]}  {dq:+d} ({dq * 90:+d}°)"
+            else:
+                d = m.deltas[i]
+                col = POS_COL if d > 0.0005 else NEG_COL if d < -0.0005 else DIM
+                txt = f"{fmt_deg(d):>8}  {fmt_rad(d):>7} rad"
             at_vertex = math.hypot(*m.vec(i)) < ON_EDGE_TOL or math.hypot(*m.vec(j)) < ON_EDGE_TOL
-            tag = "  " + tr("on_vertex_tag" if at_vertex else "on_side") if m.on_edge[i] else ""
+            if m.quad:
+                tag = "  " + tr("cross_tag") if abs(m.qdeltas[i]) == 2 else ""
+            elif m.on_edge[i]:
+                tag = "  " + tr("on_vertex_tag" if at_vertex else "on_side")
+            else:
+                tag = ""
         elif i == m.cur:
-            d = m.partial()
             col = MOVER_COL
-            txt = f"{fmt_deg(d):>8}  {fmt_rad(d):>7} rad"
+            if m.quad:
+                dq = m.qpartial()
+                txt = f"q{m.quads[i]}→q{m.mover_quadrant()}  {dq:+d} ({dq * 90:+d}°)"
+            else:
+                d = m.partial()
+                txt = f"{fmt_deg(d):>8}  {fmt_rad(d):>7} rad"
             tag = "  ◄"
         else:
             col, txt, tag = (70, 75, 95), "     …", ""
@@ -501,15 +647,22 @@ def draw_panel(screen, fonts, m, total):
     y += 10
     pygame.draw.line(screen, (50, 55, 75), (x, y), (x0 + PANEL_W - 20, y), 1)
     y += 12
-    put(tr("running"), mid, TEXT, 26)
-    scol = POS_COL if total > 0.0005 else NEG_COL if total < -0.0005 else TEXT
-    put(fmt_total(total), big, scol, 40)
+    if m.quad:
+        q = m.qrunning()
+        put(tr("running_q"), mid, TEXT, 26)
+        put(f"{q} ({q * 90}°)", big, POS_COL if q > 0 else NEG_COL if q < 0 else TEXT, 40)
+    else:
+        put(tr("running"), mid, TEXT, 26)
+        scol = POS_COL if total > 0.0005 else NEG_COL if total < -0.0005 else TEXT
+        put(fmt_total(total), big, scol, 40)
 
     status = tr("st_done") if m.done else (tr("st_paused") if not m.playing else tr("st_running"))
     put(f"{tr('anim')}: {status}   ({tr('side')} {min(m.cur + (0 if m.done else 1), m.n)}/{m.n})",
         small, DIM, 30)
 
-    if any(m.on_edge):
+    if m.quad:  # the quadrant convention always decides inside/outside, boundary or not
+        verdict, vcol = (tr("inside"), IN_COL) if m.qtotal else (tr("outside"), OUT_COL)
+    elif any(m.on_edge):
         verdict, vcol = tr("t_vertex_label" if m.on_vertex else "on_edge"), EDGE_COL
     elif m.inside:
         verdict, vcol = tr("inside"), IN_COL
@@ -518,13 +671,21 @@ def draw_panel(screen, fonts, m, total):
     put(tr("verdict"), mid, TEXT, 26)
     if m.done:
         put(verdict, big, vcol, 34)
-        if any(m.on_edge):
+        if m.quad and any(m.on_edge):
+            put(tr("edge_or_vertex"), small, EDGE_COL, 22)
+            for k in ("book_note1", "book_note2", "book_note3", "book_note4"):
+                put(tr(k), small, DIM, 20)
+        elif any(m.on_edge):
             for k in (("vertex_note1", "vertex_note2", "vertex_note3") if m.on_vertex
                       else ("edge_note1", "edge_note2", "edge_note3")):
                 put(tr(k), small, DIM, 20)
         else:
-            put(tr("w_line", w=m.winding), small, DIM, 22)
-            put(tr("sum_nonzero") if m.winding else tr("sum_zero"), small, DIM, 22)
+            if m.quad:
+                put(tr("w_line_q", s=m.qtotal, w=m.qtotal // 4), small, DIM, 22)
+                put(tr("sum_nonzero_q") if m.qtotal else tr("sum_zero_q"), small, DIM, 22)
+            else:
+                put(tr("w_line", w=m.winding), small, DIM, 22)
+                put(tr("sum_nonzero") if m.winding else tr("sum_zero"), small, DIM, 22)
     else:
         put(tr("after_all"), small, DIM, 26)
 
@@ -571,6 +732,8 @@ async def main():
                     running = False
                 elif e.key == pygame.K_d:
                     draft, dragging = [], False
+                elif e.key == pygame.K_q:
+                    m.quad = not m.quad
                 elif e.key == pygame.K_SPACE:
                     if m.done:
                         m.restart()
